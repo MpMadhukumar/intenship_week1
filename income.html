@@ -1,0 +1,1798 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Smart Personal Finance & Budget Management System</title>
+  <!-- Tailwind CSS -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <!-- Chart.js -->
+  <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+  <!-- FontAwesome -->
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.2/css/all.min.css">
+  <!-- jsPDF and xlsx for export -->
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
+  <script src="https://cdn.sheetjs.com/xlsx-0.20.0/package/dist/xlsx.full.min.js"></script>
+  <!-- Alpine.js for reactivity -->
+  <script defer src="https://cdn.jsdelivr.net/npm/alpinejs@3.x.x/dist/cdn.min.js"></script>
+  <style id="app-style">
+    /* Glassmorphism styling */
+    .glass {
+      background: rgba(255, 255, 255, 0.25);
+      backdrop-filter: blur(10px);
+      -webkit-backdrop-filter: blur(10px);
+      border: 1px solid rgba(255, 255, 255, 0.18);
+      box-shadow: 0 8px 32px 0 rgba(31, 38, 135, 0.15);
+    }
+    
+    .dark .glass {
+      background: rgba(17, 24, 39, 0.7);
+      border: 1px solid rgba(255, 255, 255, 0.08);
+    }
+    
+    /* Gradient background */
+    .bg-gradient {
+      background: linear-gradient(120deg, #a1c4fd, #c2e9fb);
+    }
+    
+    .dark .bg-gradient {
+      background: linear-gradient(120deg, #1a202c, #2d3748);
+    }
+    
+    /* Card hover effect */
+    .card-hover:hover {
+      transform: translateY(-5px);
+      box-shadow: 0 10px 40px 0 rgba(31, 38, 135, 0.2);
+      transition: all 0.3s ease;
+    }
+    
+    /* Loading animation */
+    .loading-spinner {
+      width: 40px;
+      height: 40px;
+      border: 4px solid #f3f3f3;
+      border-top: 4px solid #3498db;
+      border-radius: 50%;
+      animation: spin 1s linear infinite;
+    }
+    
+    @keyframes spin {
+      0% { transform: rotate(0deg); }
+      100% { transform: rotate(360deg); }
+    }
+    
+    /* Floating label for form inputs */
+    .form-group {
+      position: relative;
+    }
+    
+    .form-group input:focus + label,
+    .form-group input:not(:placeholder-shown) + label {
+      transform: translateY(-1.5rem);
+      font-size: 0.75rem;
+      color: #4f46e5;
+    }
+    
+    .form-group label {
+      position: absolute;
+      left: 1rem;
+      top: 0.75rem;
+      transition: 0.2s ease all;
+      pointer-events: none;
+    }
+    
+    /* Custom scrollbar */
+    ::-webkit-scrollbar {
+      width: 8px;
+    }
+    
+    ::-webkit-scrollbar-track {
+      background: #f1f1f1;
+    }
+    
+    ::-webkit-scrollbar-thumb {
+      background: #888;
+      border-radius: 4px;
+    }
+    
+    ::-webkit-scrollbar-thumb:hover {
+      background: #555;
+    }
+    
+    .dark ::-webkit-scrollbar-track {
+      background: #2d3748;
+    }
+    
+    .dark ::-webkit-scrollbar-thumb {
+      background: #4a5568;
+    }
+
+    /* Budget alert colors */
+    .alert-safe {
+      background-color: rgba(52, 211, 153, 0.2);
+      border-left: 4px solid #34D399;
+    }
+    
+    .alert-warning {
+      background-color: rgba(251, 191, 36, 0.2);
+      border-left: 4px solid #FBBF24;
+    }
+    
+    .alert-danger {
+      background-color: rgba(239, 68, 68, 0.2);
+      border-left: 4px solid #EF4444;
+    }
+
+    /* Page transitions */
+    .page-transition {
+      opacity: 0;
+      animation: fadeIn 0.5s forwards;
+    }
+    
+    @keyframes fadeIn {
+      from { opacity: 0; }
+      to { opacity: 1; }
+    }
+    
+    /* Alpine.js x-cloak */
+    [x-cloak] {
+      display: none !important;
+    }
+  </style>
+</head>
+<body class="bg-gradient min-h-screen" x-data="expenseTracker()">
+  <div :class="{'dark': darkMode}">
+    <div class="bg-gradient min-h-screen text-gray-800 dark:text-gray-100 pb-14">
+      <!-- Login/Signup -->
+      <div x-show="showLogin" class="fixed inset-0 bg-black bg-opacity-50 z-50 flex items-center justify-center p-4">
+        <div class="glass rounded-xl p-6 max-w-md w-full">
+          <div x-data="{ isLogin: true }">
+            <div class="flex justify-between mb-6">
+              <h2 class="text-2xl font-bold">
+                <span x-show="isLogin">Login</span>
+                <span x-show="!isLogin">Create Account</span>
+              </h2>
+              <button class="text-gray-500 hover:text-gray-700 dark:text-gray-400 dark:hover:text-gray-200">
+                <i class="fas fa-times"></i>
+              </button>
+            </div>
+            
+            <div x-show="loginError" x-cloak class="mb-4 p-3 bg-red-100 dark:bg-red-900 text-red-700 dark:text-red-300 rounded-lg text-sm">
+              <i class="fas fa-exclamation-circle mr-2"></i><span x-text="loginError"></span>
+            </div>
+            <div x-show="loginSuccess" x-cloak class="mb-4 p-3 bg-green-100 dark:bg-green-900 text-green-700 dark:text-green-300 rounded-lg text-sm">
+              <i class="fas fa-check-circle mr-2"></i><span x-text="loginSuccess"></span>
+            </div>
+            
+            <form @submit.prevent="handleFormSubmit()">
+              <div class="space-y-4">
+                <div class="form-group" x-show="!isLogin">
+                  <input type="text" x-model="registerForm.name" class="w-full px-4 py-3 rounded-lg bg-white dark:bg-gray-800 border border-gray-300 dark:border-gray-700 focus:outline-none focus:ring-2 focus:ring-indigo-500" placeholder=" " required>
+                  <label class="text-gray-500 dark:text-gray-400">Full Name</label>
+                </div>
+                
+                <div class="form-group">
+                  <input type="email" x-show="isLogin" x-model="loginForm.email" @input="loginError = ''" class="w-full px-4 py-3 rounded-lg bg-white dark:bg-gray-800 border border-gray-300 dark:border-gray-700 focus:outline-none focus:ring-2 focus:ring-indigo-500" placeholder=" " :required="isLogin">
+                  <input type="email" x-show="!isLogin" x-model="registerForm.email" @input="loginError = ''" class="w-full px-4 py-3 rounded-lg bg-white dark:bg-gray-800 border border-gray-300 dark:border-gray-700 focus:outline-none focus:ring-2 focus:ring-indigo-500" placeholder=" " :required="!isLogin">
+                  <label class="text-gray-500 dark:text-gray-400">Email Address</label>
+                </div>
+                
+                <div class="form-group">
+                  <input type="password" x-show="isLogin" x-model="loginForm.password" @input="loginError = ''" class="w-full px-4 py-3 rounded-lg bg-white dark:bg-gray-800 border border-gray-300 dark:border-gray-700 focus:outline-none focus:ring-2 focus:ring-indigo-500" placeholder=" " :required="isLogin">
+                  <input type="password" x-show="!isLogin" x-model="registerForm.password" @input="loginError = ''" class="w-full px-4 py-3 rounded-lg bg-white dark:bg-gray-800 border border-gray-300 dark:border-gray-700 focus:outline-none focus:ring-2 focus:ring-indigo-500" placeholder=" " :required="!isLogin">
+                  <label class="text-gray-500 dark:text-gray-400">Password</label>
+                </div>
+                
+                <div class="form-group" x-show="!isLogin">
+                  <input type="password" x-model="registerForm.confirmPassword" @input="loginError = ''" class="w-full px-4 py-3 rounded-lg bg-white dark:bg-gray-800 border border-gray-300 dark:border-gray-700 focus:outline-none focus:ring-2 focus:ring-indigo-500" placeholder=" " required>
+                  <label class="text-gray-500 dark:text-gray-400">Confirm Password</label>
+                </div>
+                
+                <div class="form-group" x-show="!isLogin">
+                  <input type="tel" x-model="registerForm.phone" class="w-full px-4 py-3 rounded-lg bg-white dark:bg-gray-800 border border-gray-300 dark:border-gray-700 focus:outline-none focus:ring-2 focus:ring-indigo-500" placeholder=" ">
+                  <label class="text-gray-500 dark:text-gray-400">Phone Number</label>
+                </div>
+                
+                <div x-show="isLogin" class="flex justify-between items-center">
+                  <div class="flex items-center">
+                    <input type="checkbox" x-model="loginForm.remember" class="w-4 h-4 text-indigo-600 border-gray-300 rounded focus:ring-indigo-500">
+                    <label class="ml-2 text-sm text-gray-600 dark:text-gray-400">Remember me</label>
+                  </div>
+                </div>
+                
+                <button type="submit" @click.prevent="handleFormSubmit()" class="w-full bg-indigo-600 hover:bg-indigo-700 text-white font-bold py-3 px-4 rounded-lg transition duration-200">
+                  <span x-show="isLogin">Login</span>
+                  <span x-show="!isLogin">Create Account</span>
+                </button>
+              </div>
+            </form>
+            
+            <div class="mt-4 text-center text-sm">
+              <span x-show="isLogin">
+                Don't have an account? 
+                <a href="javascript:void(0)" @click="isLogin = false" class="text-indigo-600 hover:text-indigo-800 dark:text-indigo-400 dark:hover:text-indigo-300">Sign up</a>
+              </span>
+              <span x-show="!isLogin">
+                Already have an account? 
+                <a href="javascript:void(0)" @click="isLogin = true" class="text-indigo-600 hover:text-indigo-800 dark:text-indigo-400 dark:hover:text-indigo-300">Login</a>
+              </span>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Navbar -->
+      <nav class="glass fixed w-full top-0 z-10">
+        <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
+          <div class="flex justify-between h-16">
+            <div class="flex items-center">
+              <div class="flex-shrink-0 flex items-center">
+                <i class="fas fa-wallet text-indigo-600 mr-2 text-2xl"></i>
+                <span class="font-bold text-xl">Smart Finance</span>
+              </div>
+              
+              <div class="hidden md:ml-6 md:flex md:space-x-4">
+                <a href="javascript:void(0)" @click="currentPage = 'dashboard'" :class="{'text-indigo-600 dark:text-indigo-400 border-b-2 border-indigo-600 dark:border-indigo-400': currentPage === 'dashboard'}" class="px-3 py-5 font-medium">
+                  <i class="fas fa-chart-pie mr-1"></i> Dashboard
+                </a>
+                <a href="javascript:void(0)" @click="currentPage = 'transactions'" :class="{'text-indigo-600 dark:text-indigo-400 border-b-2 border-indigo-600 dark:border-indigo-400': currentPage === 'transactions'}" class="px-3 py-5 font-medium">
+                  <i class="fas fa-exchange-alt mr-1"></i> Income & Expenses
+                </a>
+                <a href="javascript:void(0)" @click="currentPage = 'budget'" :class="{'text-indigo-600 dark:text-indigo-400 border-b-2 border-indigo-600 dark:border-indigo-400': currentPage === 'budget'}" class="px-3 py-5 font-medium">
+                  <i class="fas fa-money-bill-wave mr-1"></i> Budget Planner
+                </a>
+                <a href="javascript:void(0)" @click="currentPage = 'reports'" :class="{'text-indigo-600 dark:text-indigo-400 border-b-2 border-indigo-600 dark:border-indigo-400': currentPage === 'reports'}" class="px-3 py-5 font-medium">
+                  <i class="fas fa-file-alt mr-1"></i> Reports
+                </a>
+                <a href="javascript:void(0)" @click="currentPage = 'assistant'" :class="{'text-indigo-600 dark:text-indigo-400 border-b-2 border-indigo-600 dark:border-indigo-400': currentPage === 'assistant'}" class="px-3 py-5 font-medium">
+                  <i class="fas fa-robot mr-1"></i> AI Assistant
+                </a>
+              </div>
+            </div>
+            
+            <div class="flex items-center">
+              <!-- Dark mode toggle -->
+              <button @click="darkMode = !darkMode; localStorage.setItem('darkMode', darkMode)" class="p-2 rounded-full hover:bg-gray-200 dark:hover:bg-gray-700 focus:outline-none">
+                <i :class="darkMode ? 'fas fa-sun' : 'fas fa-moon'" class="text-lg"></i>
+              </button>
+              
+              <!-- Notifications -->
+              <button class="ml-3 p-2 rounded-full hover:bg-gray-200 dark:hover:bg-gray-700 focus:outline-none relative">
+                <i class="fas fa-bell text-lg"></i>
+                <span class="absolute top-0 right-0 block h-2 w-2 rounded-full bg-red-600"></span>
+              </button>
+              
+              <!-- Profile dropdown -->
+              <div class="ml-3 relative" x-data="{ open: false }">
+                <div>
+                  <button @click="open = !open" class="flex items-center space-x-2 rounded-full focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-indigo-500">
+                    <img class="h-8 w-8 rounded-full" :src="currentUser?.avatar || 'https://cdn.pixabay.com/photo/2015/10/05/22/37/blank-profile-picture-973460_960_720.png'" alt="Profile">
+                    <span class="hidden md:block" x-text="currentUser?.name || 'User'"></span>
+                    <i class="fas fa-chevron-down text-xs"></i>
+                  </button>
+                </div>
+                
+                <div x-show="open" @click.away="open = false" class="origin-top-right absolute right-0 mt-2 w-48 rounded-md shadow-lg glass ring-1 ring-black ring-opacity-5">
+                  <div class="py-1">
+                    <a href="javascript:void(0)" @click="currentPage = 'profile'; open = false" class="block px-4 py-2 text-sm hover:bg-gray-200 dark:hover:bg-gray-700">
+                      <i class="fas fa-user mr-2"></i> Your Profile
+                    </a>
+                    <a href="javascript:void(0)" @click="handleLogout()" class="block px-4 py-2 text-sm hover:bg-gray-200 dark:hover:bg-gray-700">
+                      <i class="fas fa-sign-out-alt mr-2"></i> Sign out
+                    </a>
+                  </div>
+                </div>
+              </div>
+              
+              <!-- Mobile menu button -->
+              <div class="flex md:hidden ml-3">
+                <button type="button" class="p-2 rounded-md focus:outline-none focus:ring-2 focus:ring-inset focus:ring-indigo-500" x-data="{ open: false }" @click="open = !open">
+                  <i class="fas fa-bars text-lg" x-show="!open"></i>
+                  <i class="fas fa-times text-lg" x-show="open"></i>
+                </button>
+              </div>
+            </div>
+          </div>
+        </div>
+        
+        <!-- Mobile menu, show/hide based on menu state -->
+        <div class="md:hidden glass" x-data="{ open: false }" x-show="open" @click.away="open = false">
+          <div class="px-2 pt-2 pb-3 space-y-1">
+            <a href="javascript:void(0)" @click="currentPage = 'dashboard'; open = false" :class="{'bg-indigo-100 dark:bg-indigo-900': currentPage === 'dashboard'}" class="block px-3 py-2 rounded-md font-medium">
+              <i class="fas fa-chart-pie mr-1"></i> Dashboard
+            </a>
+            <a href="javascript:void(0)" @click="currentPage = 'transactions'; open = false" :class="{'bg-indigo-100 dark:bg-indigo-900': currentPage === 'transactions'}" class="block px-3 py-2 rounded-md font-medium">
+              <i class="fas fa-exchange-alt mr-1"></i> Income & Expenses
+            </a>
+            <a href="javascript:void(0)" @click="currentPage = 'budget'; open = false" :class="{'bg-indigo-100 dark:bg-indigo-900': currentPage === 'budget'}" class="block px-3 py-2 rounded-md font-medium">
+              <i class="fas fa-money-bill-wave mr-1"></i> Budget Planner
+            </a>
+            <a href="javascript:void(0)" @click="currentPage = 'reports'; open = false" :class="{'bg-indigo-100 dark:bg-indigo-900': currentPage === 'reports'}" class="block px-3 py-2 rounded-md font-medium">
+              <i class="fas fa-file-alt mr-1"></i> Reports
+            </a>
+            <a href="javascript:void(0)" @click="currentPage = 'assistant'; open = false" :class="{'bg-indigo-100 dark:bg-indigo-900': currentPage === 'assistant'}" class="block px-3 py-2 rounded-md font-medium">
+              <i class="fas fa-robot mr-1"></i> AI Assistant
+            </a>
+          </div>
+        </div>
+      </nav>
+
+      <!-- Main Content -->
+      <main class="pt-20 px-4 sm:px-6 lg:px-8 pb-6 max-w-7xl mx-auto">
+        <!-- Dashboard -->
+        <div x-show="currentPage === 'dashboard'" class="page-transition">
+          <h1 class="text-3xl font-bold mb-6">Dashboard</h1>
+          
+          <!-- Summary Cards -->
+          <div class="grid grid-cols-1 md:grid-cols-3 gap-6 mb-8">
+            <!-- Income Card -->
+            <div class="glass p-6 rounded-xl card-hover transition-all">
+              <div class="flex items-center justify-between mb-4">
+                <h3 class="text-lg font-semibold">Total Income</h3>
+                <div class="p-2 bg-green-100 dark:bg-green-900 rounded-full">
+                  <i class="fas fa-arrow-down text-green-600 dark:text-green-400"></i>
+                </div>
+              </div>
+              <p class="text-3xl font-bold mb-2">₹<span x-text="formatAmount(totalIncome)">0.00</span></p>
+              <div class="flex items-center text-sm">
+                <span class="text-gray-600 dark:text-gray-400">Total Income</span>
+              </div>
+            </div>
+            
+            <!-- Expenses Card -->
+            <div class="glass p-6 rounded-xl card-hover transition-all">
+              <div class="flex items-center justify-between mb-4">
+                <h3 class="text-lg font-semibold">Total Expenses</h3>
+                <div class="p-2 bg-red-100 dark:bg-red-900 rounded-full">
+                  <i class="fas fa-arrow-up text-red-600 dark:text-red-400"></i>
+                </div>
+              </div>
+              <p class="text-3xl font-bold mb-2">₹<span x-text="formatAmount(totalExpenses)">0.00</span></p>
+              <div class="flex items-center text-sm">
+                <span class="text-gray-600 dark:text-gray-400">Total Expenses</span>
+              </div>
+            </div>
+            
+            <!-- Savings Card -->
+            <div class="glass p-6 rounded-xl card-hover transition-all">
+              <div class="flex items-center justify-between mb-4">
+                <h3 class="text-lg font-semibold">Net Savings</h3>
+                <div class="p-2 bg-indigo-100 dark:bg-indigo-900 rounded-full">
+                  <i class="fas fa-piggy-bank text-indigo-600 dark:text-indigo-400"></i>
+                </div>
+              </div>
+              <p class="text-3xl font-bold mb-2" :class="savings >= 0 ? 'text-green-600 dark:text-green-400' : 'text-red-600 dark:text-red-400'">₹<span x-text="formatAmount(savings)">0.00</span></p>
+              <div class="flex items-center text-sm">
+                <span class="text-gray-600 dark:text-gray-400">Income - Expenses</span>
+              </div>
+            </div>
+          </div>
+          
+          <!-- Charts -->
+          <div class="grid grid-cols-1 lg:grid-cols-2 gap-6 mb-6">
+            <!-- Spending by Category -->
+            <div class="glass p-6 rounded-xl">
+              <h3 class="text-xl font-semibold mb-4">Spending by Category</h3>
+              <div class="h-64">
+                <canvas id="pieChart"></canvas>
+              </div>
+            </div>
+            
+            <!-- Monthly Trends -->
+            <div class="glass p-6 rounded-xl">
+              <h3 class="text-xl font-semibold mb-4">Monthly Trends</h3>
+              <div class="h-64">
+                <canvas id="barChart"></canvas>
+              </div>
+            </div>
+          </div>
+          
+          <!-- Recent Transactions -->
+          <div class="glass p-6 rounded-xl">
+            <div class="flex justify-between items-center mb-4">
+              <h3 class="text-xl font-semibold">Recent Transactions</h3>
+              <a href="javascript:void(0)" @click="currentPage = 'transactions'" class="text-indigo-600 dark:text-indigo-400 hover:underline text-sm">View All</a>
+            </div>
+            
+            <div class="overflow-x-auto">
+              <table class="min-w-full">
+                <thead>
+                  <tr class="border-b border-gray-300 dark:border-gray-700">
+                    <th class="py-3 text-left text-sm font-medium text-gray-600 dark:text-gray-400">Date</th>
+                    <th class="py-3 text-left text-sm font-medium text-gray-600 dark:text-gray-400">Description</th>
+                    <th class="py-3 text-left text-sm font-medium text-gray-600 dark:text-gray-400">Category</th>
+                    <th class="py-3 text-left text-sm font-medium text-gray-600 dark:text-gray-400">Amount</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  <template x-for="transaction in transactions.slice(0, 5)" :key="transaction.id">
+                    <tr class="border-b border-gray-200 dark:border-gray-800">
+                      <td class="py-3 text-sm" x-text="formatDate(transaction.date)"></td>
+                      <td class="py-3 text-sm" x-text="transaction.description"></td>
+                      <td class="py-3 text-sm">
+                        <span :class="getCategoryClass(transaction.category)" class="px-2 py-1 rounded-full text-xs" x-text="transaction.category"></span>
+                      </td>
+                      <td class="py-3 text-sm font-medium" :class="transaction.type === 'income' ? 'text-green-600 dark:text-green-400' : 'text-red-600 dark:text-red-400'">
+                        <span x-show="transaction.type === 'income'">+</span><span x-show="transaction.type === 'expense'">-</span>₹<span x-text="formatAmount(transaction.amount)"></span>
+                      </td>
+                    </tr>
+                  </template>
+                  <tr x-show="transactions.length === 0">
+                    <td colspan="4" class="py-8 text-center text-gray-500 dark:text-gray-400">
+                      No transactions yet. Add your first transaction!
+                    </td>
+                  </tr>
+                </tbody>
+              </table>
+            </div>
+          </div>
+        </div>
+        
+        <!-- Income & Expenses -->
+        <div x-show="currentPage === 'transactions'" class="page-transition">
+          <h1 class="text-3xl font-bold mb-6">Income & Expenses</h1>
+          
+          <div class="glass p-6 rounded-xl mb-6">
+            <div class="flex flex-wrap justify-between items-center mb-6">
+              <h3 class="text-xl font-semibold">Add New Transaction</h3>
+              <div class="flex space-x-2 mt-2 sm:mt-0">
+                <button class="px-4 py-2 bg-green-600 hover:bg-green-700 text-white rounded-lg flex items-center">
+                  <i class="fas fa-plus mr-2"></i> Income
+                </button>
+                <button class="px-4 py-2 bg-red-600 hover:bg-red-700 text-white rounded-lg flex items-center">
+                  <i class="fas fa-minus mr-2"></i> Expense
+                </button>
+              </div>
+            </div>
+            
+            <form @submit.prevent="handleAddTransaction()" class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4">
+              <div class="form-group">
+                <input type="text" x-model="transactionForm.description" class="w-full px-4 py-3 rounded-lg bg-white dark:bg-gray-800 border border-gray-300 dark:border-gray-700 focus:outline-none focus:ring-2 focus:ring-indigo-500" placeholder=" " required>
+                <label class="text-gray-500 dark:text-gray-400">Description</label>
+              </div>
+              
+              <div class="form-group">
+                <input type="number" x-model="transactionForm.amount" step="0.01" class="w-full px-4 py-3 rounded-lg bg-white dark:bg-gray-800 border border-gray-300 dark:border-gray-700 focus:outline-none focus:ring-2 focus:ring-indigo-500" placeholder=" " required>
+                <label class="text-gray-500 dark:text-gray-400">Amount (₹)</label>
+              </div>
+              
+              <div class="form-group">
+                <input type="date" x-model="transactionForm.date" class="w-full px-4 py-3 rounded-lg bg-white dark:bg-gray-800 border border-gray-300 dark:border-gray-700 focus:outline-none focus:ring-2 focus:ring-indigo-500" required>
+                <label class="text-gray-500 dark:text-gray-400">Date</label>
+              </div>
+              
+              <div class="form-group">
+                <select x-model="transactionForm.category" class="w-full px-4 py-3 rounded-lg bg-white dark:bg-gray-800 border border-gray-300 dark:border-gray-700 focus:outline-none focus:ring-2 focus:ring-indigo-500" required>
+                  <option value="">Select Category</option>
+                  <option value="income">Income</option>
+                  <option value="food">Food</option>
+                  <option value="housing">Housing</option>
+                  <option value="transportation">Transportation</option>
+                  <option value="utilities">Utilities</option>
+                  <option value="entertainment">Entertainment</option>
+                  <option value="healthcare">Healthcare</option>
+                  <option value="education">Education</option>
+                  <option value="personal">Personal</option>
+                  <option value="other">Other</option>
+                </select>
+              </div>
+              
+              <div class="form-group">
+                <input type="text" x-model="transactionForm.notes" class="w-full px-4 py-3 rounded-lg bg-white dark:bg-gray-800 border border-gray-300 dark:border-gray-700 focus:outline-none focus:ring-2 focus:ring-indigo-500" placeholder=" ">
+                <label class="text-gray-500 dark:text-gray-400">Notes (Optional)</label>
+              </div>
+              
+              <div class="md:col-span-2 lg:col-span-4 flex justify-end">
+                <button type="submit" class="px-6 py-2 bg-indigo-600 hover:bg-indigo-700 text-white rounded-lg transition duration-200">
+                  Save Transaction
+                </button>
+                <button type="button" x-show="transactionForm.id" @click="resetTransactionForm()" class="ml-2 px-6 py-2 bg-gray-400 hover:bg-gray-500 text-white rounded-lg transition duration-200">
+                  Cancel
+                </button>
+              </div>
+            </form>
+          </div>
+          
+          <!-- Transaction Filters -->
+          <div class="glass p-6 rounded-xl mb-6">
+            <h3 class="text-xl font-semibold mb-4">Filter Transactions</h3>
+            
+            <div class="grid grid-cols-1 md:grid-cols-3 gap-4">
+              <div>
+                <label class="block text-sm font-medium mb-1">Date Range</label>
+                <div class="flex space-x-2">
+                  <input type="date" class="w-full px-3 py-2 rounded-lg bg-white dark:bg-gray-800 border border-gray-300 dark:border-gray-700 focus:outline-none focus:ring-2 focus:ring-indigo-500">
+                  <span class="flex items-center">to</span>
+                  <input type="date" class="w-full px-3 py-2 rounded-lg bg-white dark:bg-gray-800 border border-gray-300 dark:border-gray-700 focus:outline-none focus:ring-2 focus:ring-indigo-500">
+                </div>
+              </div>
+              
+              <div>
+                <label class="block text-sm font-medium mb-1">Type</label>
+                <select class="w-full px-3 py-2 rounded-lg bg-white dark:bg-gray-800 border border-gray-300 dark:border-gray-700 focus:outline-none focus:ring-2 focus:ring-indigo-500">
+                  <option value="">All Transactions</option>
+                  <option value="income">Income Only</option>
+                  <option value="expense">Expenses Only</option>
+                </select>
+              </div>
+              
+              <div>
+                <label class="block text-sm font-medium mb-1">Category</label>
+                <select class="w-full px-3 py-2 rounded-lg bg-white dark:bg-gray-800 border border-gray-300 dark:border-gray-700 focus:outline-none focus:ring-2 focus:ring-indigo-500">
+                  <option value="">All Categories</option>
+                  <option value="income">Income</option>
+                  <option value="food">Food</option>
+                  <option value="housing">Housing</option>
+                  <option value="transportation">Transportation</option>
+                  <option value="utilities">Utilities</option>
+                  <option value="entertainment">Entertainment</option>
+                  <option value="healthcare">Healthcare</option>
+                  <option value="education">Education</option>
+                  <option value="personal">Personal</option>
+                  <option value="other">Other</option>
+                </select>
+              </div>
+            </div>
+            
+            <div class="flex justify-end mt-4">
+              <button class="px-4 py-2 bg-gray-200 dark:bg-gray-700 hover:bg-gray-300 dark:hover:bg-gray-600 rounded-lg mr-2">
+                Reset Filters
+              </button>
+              <button class="px-4 py-2 bg-indigo-600 hover:bg-indigo-700 text-white rounded-lg">
+                Apply Filters
+              </button>
+            </div>
+          </div>
+          
+          <!-- Transactions List -->
+          <div class="glass p-6 rounded-xl">
+            <div class="flex justify-between items-center mb-4">
+              <h3 class="text-xl font-semibold">All Transactions</h3>
+              <button @click="exportToExcel()" class="px-4 py-2 bg-green-600 hover:bg-green-700 text-white rounded-lg flex items-center">
+                <i class="fas fa-file-excel mr-2"></i> Export to Excel
+              </button>
+            </div>
+            
+            <div class="overflow-x-auto">
+              <table class="min-w-full">
+                <thead>
+                  <tr class="border-b border-gray-300 dark:border-gray-700">
+                    <th class="py-3 text-left text-sm font-medium text-gray-600 dark:text-gray-400">Date</th>
+                    <th class="py-3 text-left text-sm font-medium text-gray-600 dark:text-gray-400">Description</th>
+                    <th class="py-3 text-left text-sm font-medium text-gray-600 dark:text-gray-400">Category</th>
+                    <th class="py-3 text-left text-sm font-medium text-gray-600 dark:text-gray-400">Amount</th>
+                    <th class="py-3 text-left text-sm font-medium text-gray-600 dark:text-gray-400">Notes</th>
+                    <th class="py-3 text-left text-sm font-medium text-gray-600 dark:text-gray-400">Actions</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  <template x-for="transaction in filteredTransactions" :key="transaction.id">
+                    <tr class="border-b border-gray-200 dark:border-gray-800">
+                      <td class="py-3 text-sm" x-text="formatDate(transaction.date)"></td>
+                      <td class="py-3 text-sm" x-text="transaction.description"></td>
+                      <td class="py-3 text-sm">
+                        <span :class="getCategoryClass(transaction.category)" class="px-2 py-1 rounded-full text-xs" x-text="transaction.category"></span>
+                      </td>
+                      <td class="py-3 text-sm font-medium" :class="transaction.type === 'income' ? 'text-green-600 dark:text-green-400' : 'text-red-600 dark:text-red-400'">
+                        <span x-show="transaction.type === 'income'">+</span><span x-show="transaction.type === 'expense'">-</span>₹<span x-text="formatAmount(transaction.amount)"></span>
+                      </td>
+                      <td class="py-3 text-sm text-gray-500" x-text="transaction.notes || '-'"></td>
+                      <td class="py-3 text-sm">
+                        <div class="flex space-x-2">
+                          <button @click="editTransaction(transaction)" class="text-indigo-600 dark:text-indigo-400 hover:text-indigo-800 dark:hover:text-indigo-300"><i class="fas fa-edit"></i></button>
+                          <button @click="deleteTransaction(transaction.id)" class="text-red-600 dark:text-red-400 hover:text-red-800 dark:hover:text-red-300"><i class="fas fa-trash"></i></button>
+                        </div>
+                      </td>
+                    </tr>
+                  </template>
+                  <tr x-show="filteredTransactions.length === 0">
+                    <td colspan="6" class="py-8 text-center text-gray-500 dark:text-gray-400">
+                      No transactions found. Add your first transaction above!
+                    </td>
+                  </tr>
+                </tbody>
+              </table>
+            </div>
+            
+            <div class="mt-4 text-sm text-gray-600 dark:text-gray-400 text-center">
+              <span x-text="'Total: ' + filteredTransactions.length + ' transaction(s)'"></span>
+            </div>
+          </div>
+        </div>
+        
+        <!-- Budget Planner -->
+        <div x-show="currentPage === 'budget'" class="page-transition">
+          <h1 class="text-3xl font-bold mb-6">Budget Planner</h1>
+          
+          <div class="glass p-6 rounded-xl mb-6">
+            <div class="flex justify-between items-center mb-6">
+              <h3 class="text-xl font-semibold">Monthly Budget Overview</h3>
+              
+              <div class="text-sm text-gray-600 dark:text-gray-400">
+                Current Month
+              </div>
+            </div>
+            
+            <div class="overflow-x-auto">
+              <table class="min-w-full">
+                <thead>
+                  <tr class="border-b border-gray-300 dark:border-gray-700">
+                    <th class="py-3 text-left text-sm font-medium text-gray-600 dark:text-gray-400">Category</th>
+                    <th class="py-3 text-left text-sm font-medium text-gray-600 dark:text-gray-400">Spent</th>
+                    <th class="py-3 text-left text-sm font-medium text-gray-600 dark:text-gray-400">Status</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  <template x-for="(spent, category) in getExpensesByCategory()" :key="category">
+                    <tr class="border-b border-gray-200 dark:border-gray-800">
+                      <td class="py-3 text-sm">
+                        <div class="flex items-center">
+                          <i :class="getCategoryIcon(category)" class="mr-2"></i>
+                          <span x-text="category.charAt(0).toUpperCase() + category.slice(1)"></span>
+                        </div>
+                      </td>
+                      <td class="py-3 text-sm font-medium">₹<span x-text="formatAmount(spent)">0.00</span></td>
+                      <td class="py-3 text-sm">
+                        <span :class="spent > 0 ? 'text-indigo-600 dark:text-indigo-400' : 'text-gray-400'">
+                          <span x-show="spent > 0">Active</span>
+                          <span x-show="spent === 0">No expenses</span>
+                        </span>
+                      </td>
+                    </tr>
+                  </template>
+                  <tr x-show="Object.keys(getExpensesByCategory()).length === 0">
+                    <td colspan="3" class="py-8 text-center text-gray-500 dark:text-gray-400">
+                      No expenses recorded yet. Start adding transactions to see budget analysis!
+                    </td>
+                  </tr>
+                </tbody>
+                <tfoot class="border-t-2 border-gray-300 dark:border-gray-700 font-semibold" x-show="totalExpenses > 0">
+                  <tr>
+                    <td class="py-3">Total Expenses</td>
+                    <td class="py-3">₹<span x-text="formatAmount(totalExpenses)">0.00</span></td>
+                    <td class="py-3">
+                      <span class="text-indigo-600 dark:text-indigo-400">Budget Summary</span>
+                    </td>
+                  </tr>
+                </tfoot>
+              </table>
+            </div>
+          </div>
+          
+          <!-- Budget Insights -->
+          <div class="glass p-6 rounded-xl">
+            <h3 class="text-xl font-semibold mb-6">Budget Insights</h3>
+            
+            <div class="space-y-4">
+              <template x-for="insight in getBudgetInsights()" :key="insight">
+                <div class="bg-white dark:bg-gray-800 p-4 rounded-lg border-l-4 border-indigo-500">
+                  <p class="text-gray-700 dark:text-gray-300" x-text="insight"></p>
+                </div>
+              </template>
+              
+              <div x-show="getBudgetInsights().length === 0" class="bg-white dark:bg-gray-800 p-6 rounded-lg text-center">
+                <i class="fas fa-chart-pie text-4xl text-gray-400 mb-4"></i>
+                <p class="text-gray-600 dark:text-gray-400">
+                  Start adding your income and expenses to get budget insights!
+                </p>
+              </div>
+            </div>
+          </div>
+        </div>
+        
+        <!-- Reports -->
+        <div x-show="currentPage === 'reports'" class="page-transition">
+          <h1 class="text-3xl font-bold mb-6">Financial Reports</h1>
+          
+          <div class="glass p-6 rounded-xl mb-6">
+            <h3 class="text-xl font-semibold mb-4">Generate Report</h3>
+            
+            <div class="grid grid-cols-1 md:grid-cols-3 gap-4">
+              <div>
+                <label class="block text-sm font-medium mb-1">Report Type</label>
+                <select class="w-full px-3 py-2 rounded-lg bg-white dark:bg-gray-800 border border-gray-300 dark:border-gray-700 focus:outline-none focus:ring-2 focus:ring-indigo-500">
+                  <option value="income">Income Statement</option>
+                  <option value="expense">Expense Report</option>
+                  <option value="budget">Budget Analysis</option>
+                  <option value="savings">Savings Report</option>
+                </select>
+              </div>
+              
+              <div>
+                <label class="block text-sm font-medium mb-1">Time Period</label>
+                <select class="w-full px-3 py-2 rounded-lg bg-white dark:bg-gray-800 border border-gray-300 dark:border-gray-700 focus:outline-none focus:ring-2 focus:ring-indigo-500">
+                  <option value="current">Current Month</option>
+                  <option value="last">Last Month</option>
+                  <option value="quarter">Last 3 Months</option>
+                  <option value="half">Last 6 Months</option>
+                  <option value="year">Last 12 Months</option>
+                  <option value="custom">Custom Date Range</option>
+                </select>
+              </div>
+              
+              <div x-data="{ showDateRange: false }">
+                <label class="block text-sm font-medium mb-1">Format</label>
+                <div class="flex space-x-2">
+                  <button class="flex-1 px-3 py-2 bg-indigo-600 hover:bg-indigo-700 text-white rounded-lg transition flex items-center justify-center">
+                    <i class="fas fa-file-pdf mr-1"></i> PDF
+                  </button>
+                  <button class="flex-1 px-3 py-2 bg-green-600 hover:bg-green-700 text-white rounded-lg transition flex items-center justify-center">
+                    <i class="fas fa-file-excel mr-1"></i> Excel
+                  </button>
+                </div>
+              </div>
+            </div>
+            
+            <div class="mt-4 px-4 py-3 alert-warning rounded-lg">
+              <div class="flex">
+                <div class="flex-shrink-0">
+                  <i class="fas fa-lightbulb text-yellow-800 dark:text-yellow-200"></i>
+                </div>
+                <div class="ml-3">
+                  <p class="text-sm text-yellow-800 dark:text-yellow-200">
+                    Tip: Export your reports regularly to track your financial progress over time.
+                  </p>
+                </div>
+              </div>
+            </div>
+          </div>
+          
+          <!-- Report Preview -->
+          <div class="glass p-6 rounded-xl mb-6">
+            <h3 class="text-xl font-semibold mb-4">Report Preview</h3>
+            
+            <div class="bg-white dark:bg-gray-800 p-6 rounded-lg">
+              <div class="flex justify-between items-center mb-6">
+                <div>
+                  <h2 class="text-2xl font-bold">Expense Report</h2>
+                  <p class="text-gray-600 dark:text-gray-400">March 2025</p>
+                </div>
+                <img src="https://cdn.pixabay.com/photo/2015/12/28/02/58/home-1110868_960_720.png" alt="Logo" class="h-10">
+              </div>
+              
+              <div class="grid grid-cols-1 md:grid-cols-3 gap-6 mb-6">
+                <div class="border border-gray-200 dark:border-gray-700 rounded-lg p-4">
+                  <h4 class="text-gray-600 dark:text-gray-400 mb-1">Total Expenses</h4>
+                  <p class="text-2xl font-bold">₹<span x-text="formatAmount(totalExpenses)">0.00</span></p>
+                </div>
+                <div class="border border-gray-200 dark:border-gray-700 rounded-lg p-4">
+                  <h4 class="text-gray-600 dark:text-gray-400 mb-1">Total Income</h4>
+                  <p class="text-2xl font-bold">₹<span x-text="formatAmount(totalIncome)">0.00</span></p>
+                </div>
+                <div class="border border-gray-200 dark:border-gray-700 rounded-lg p-4">
+                  <h4 class="text-gray-600 dark:text-gray-400 mb-1">Net Savings</h4>
+                  <p class="text-2xl font-bold" :class="savings >= 0 ? 'text-green-600 dark:text-green-400' : 'text-red-600 dark:text-red-400'">₹<span x-text="formatAmount(savings)">0.00</span></p>
+                </div>
+              </div>
+              
+              <div class="mb-6" x-show="totalExpenses > 0">
+                <h4 class="font-medium mb-2">Expenses by Category</h4>
+                <div class="h-64">
+                  <canvas id="reportChart"></canvas>
+                </div>
+              </div>
+              <div x-show="totalExpenses === 0" class="mb-6 text-center text-gray-500 dark:text-gray-400 py-8">
+                <p>No expense data available to display chart.</p>
+              </div>
+              
+              <div>
+                <h4 class="font-medium mb-2">Top Expenses</h4>
+                <table class="min-w-full">
+                  <thead>
+                    <tr class="border-b border-gray-300 dark:border-gray-700">
+                      <th class="py-2 text-left text-sm font-medium text-gray-600 dark:text-gray-400">Date</th>
+                      <th class="py-2 text-left text-sm font-medium text-gray-600 dark:text-gray-400">Description</th>
+                      <th class="py-2 text-left text-sm font-medium text-gray-600 dark:text-gray-400">Category</th>
+                      <th class="py-2 text-left text-sm font-medium text-gray-600 dark:text-gray-400">Amount</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    <template x-for="transaction in transactions.filter(t => t.type === 'expense').sort((a, b) => b.amount - a.amount).slice(0, 5)" :key="transaction.id">
+                      <tr class="border-b border-gray-200 dark:border-gray-800">
+                        <td class="py-2 text-sm" x-text="formatDate(transaction.date)"></td>
+                        <td class="py-2 text-sm" x-text="transaction.description"></td>
+                        <td class="py-2 text-sm" x-text="transaction.category"></td>
+                        <td class="py-2 text-sm font-medium">₹<span x-text="formatAmount(transaction.amount)"></span></td>
+                      </tr>
+                    </template>
+                    <tr x-show="transactions.filter(t => t.type === 'expense').length === 0">
+                      <td colspan="4" class="py-8 text-center text-gray-500 dark:text-gray-400">
+                        No expenses recorded yet.
+                      </td>
+                    </tr>
+                  </tbody>
+                </table>
+              </div>
+            </div>
+          </div>
+          
+          <!-- Export Report -->
+          <div class="glass p-6 rounded-xl">
+            <h3 class="text-xl font-semibold mb-4">Export Your Report</h3>
+            
+            <div class="bg-white dark:bg-gray-800 p-6 rounded-lg">
+              <div class="flex flex-col items-center justify-center py-8">
+                <i class="fas fa-file-excel text-green-600 dark:text-green-400 text-6xl mb-4"></i>
+                <h4 class="text-xl font-semibold mb-2">Export to Excel</h4>
+                <p class="text-gray-600 dark:text-gray-400 mb-6 text-center">
+                  Download all your transactions in an Excel file with full details including date, description, category, type, amount, and notes.
+                </p>
+                <button @click="exportToExcel()" class="px-6 py-3 bg-green-600 hover:bg-green-700 text-white rounded-lg flex items-center">
+                  <i class="fas fa-download mr-2"></i> Export All Transactions to Excel
+                </button>
+                <p class="text-xs text-gray-500 dark:text-gray-400 mt-4">
+                  <span x-text="transactions.length"></span> transactions will be exported
+                </p>
+              </div>
+            </div>
+          </div>
+        </div>
+        
+        <!-- AI Assistant -->
+        <div x-show="currentPage === 'assistant'" class="page-transition">
+          <h1 class="text-3xl font-bold mb-6">AI Finance Assistant</h1>
+          
+          <div class="glass p-6 rounded-xl mb-6">
+            <div class="flex items-center mb-6">
+              <div class="h-12 w-12 rounded-full bg-indigo-100 dark:bg-indigo-900 flex items-center justify-center mr-3">
+                <i class="fas fa-robot text-indigo-600 dark:text-indigo-400 text-xl"></i>
+              </div>
+              <div>
+                <h3 class="text-xl font-semibold">FinanceAI Assistant</h3>
+                <p class="text-gray-600 dark:text-gray-400">Your personal finance advisor</p>
+              </div>
+            </div>
+            
+            <div class="bg-white dark:bg-gray-800 rounded-lg p-4 mb-6 h-80 overflow-y-auto" id="chatContainer" x-ref="chatContainer">
+              <template x-for="(msg, index) in chatMessages" :key="index">
+                <div :class="msg.type === 'user' ? 'mb-4 text-right' : 'mb-4'">
+                  <div :class="msg.type === 'user' ? 'px-4 py-3 rounded-lg bg-indigo-100 dark:bg-indigo-900 text-indigo-800 dark:text-indigo-200 inline-block max-w-3xl' : 'px-4 py-3 rounded-lg bg-gray-100 dark:bg-gray-700 inline-block max-w-3xl'">
+                    <p x-text="msg.message" class="whitespace-pre-line"></p>
+                  </div>
+                </div>
+              </template>
+              <div x-show="isLoadingChat" class="mb-4">
+                <div class="px-4 py-3 rounded-lg bg-gray-100 dark:bg-gray-700 inline-block max-w-3xl">
+                  <p class="flex items-center">
+                    <span class="animate-pulse">Thinking...</span>
+                  </p>
+                </div>
+              </div>
+            </div>
+            
+            <div class="flex">
+              <input 
+                type="text" 
+                x-model="chatInput"
+                @keyup.enter="sendChatMessage()"
+                placeholder="Ask me anything about your finances..." 
+                class="flex-grow px-4 py-3 rounded-l-lg bg-white dark:bg-gray-800 border border-gray-300 dark:border-gray-700 focus:outline-none focus:ring-2 focus:ring-indigo-500"
+                :disabled="isLoadingChat || !currentUser">
+              <button 
+                @click="sendChatMessage()"
+                :disabled="isLoadingChat || !currentUser || !chatInput.trim()"
+                class="px-4 py-3 bg-indigo-600 hover:bg-indigo-700 text-white rounded-r-lg transition duration-200 disabled:opacity-50 disabled:cursor-not-allowed">
+                <i class="fas fa-paper-plane"></i>
+              </button>
+            </div>
+          </div>
+          
+          <!-- AI Insights -->
+          <div class="grid grid-cols-1 md:grid-cols-2 gap-6">
+            <div class="glass p-6 rounded-xl">
+              <h3 class="text-xl font-semibold mb-4">Smart Insights</h3>
+              
+              <div class="space-y-4">
+                <template x-for="insight in getBudgetInsights()" :key="insight">
+                  <div class="bg-white dark:bg-gray-800 p-4 rounded-lg">
+                    <div class="flex items-center mb-2">
+                      <i class="fas fa-info-circle text-indigo-600 dark:text-indigo-400 mr-2"></i>
+                      <h4 class="font-medium">Insight</h4>
+                    </div>
+                    <p class="text-sm text-gray-600 dark:text-gray-400" x-text="insight"></p>
+                  </div>
+                </template>
+                
+                <div x-show="getBudgetInsights().length === 0" class="bg-white dark:bg-gray-800 p-4 rounded-lg">
+                  <div class="flex items-center mb-2">
+                    <i class="fas fa-info-circle text-indigo-600 dark:text-indigo-400 mr-2"></i>
+                    <h4 class="font-medium">Getting Started</h4>
+                  </div>
+                  <p class="text-sm text-gray-600 dark:text-gray-400">
+                    Start adding your income and expenses to get personalized financial insights and recommendations!
+                  </p>
+                </div>
+              </div>
+            </div>
+            
+            <div class="glass p-6 rounded-xl">
+              <h3 class="text-xl font-semibold mb-4">Personalized Tips</h3>
+              
+              <div class="bg-white dark:bg-gray-800 p-4 rounded-lg mb-4" x-show="totalExpenses > 0">
+                <h4 class="font-medium mb-2">Financial Health</h4>
+                <div class="mb-2">
+                  <div class="flex items-center justify-between mb-2">
+                    <span class="text-sm">Savings Rate</span>
+                    <span class="text-indigo-600 dark:text-indigo-400 text-sm" x-text="totalIncome > 0 ? ((savings / totalIncome) * 100).toFixed(1) + '%' : '0%'"></span>
+                  </div>
+                  <div class="w-full bg-gray-200 dark:bg-gray-700 rounded-full h-2.5">
+                    <div class="h-2.5 rounded-full transition-all" 
+                         :class="totalIncome > 0 && (savings / totalIncome) >= 0.2 ? 'bg-green-600' : totalIncome > 0 && (savings / totalIncome) >= 0 ? 'bg-yellow-500' : 'bg-red-600'"
+                         :style="'width: ' + (totalIncome > 0 ? Math.min((savings / totalIncome) * 100, 100) : 0) + '%'"></div>
+                  </div>
+                </div>
+                <p class="text-sm text-gray-600 dark:text-gray-400 mt-2">
+                  <span x-show="totalIncome > 0 && savings >= 0">Great job saving!</span>
+                  <span x-show="totalIncome > 0 && savings < 0">You're spending more than you earn. Try to reduce expenses.</span>
+                  <span x-show="totalIncome === 0">Add your income to track savings rate.</span>
+                </p>
+              </div>
+              <div class="bg-white dark:bg-gray-800 p-4 rounded-lg mb-4" x-show="totalExpenses === 0">
+                <h4 class="font-medium mb-2">Getting Started</h4>
+                <p class="text-sm text-gray-600 dark:text-gray-400">
+                  Add your first transaction to see your financial health metrics!
+                </p>
+              </div>
+              
+              <div class="bg-white dark:bg-gray-800 p-4 rounded-lg">
+                <h4 class="font-medium mb-3">Recommended Actions</h4>
+                <ul class="space-y-2">
+                  <li class="flex items-center">
+                    <input type="checkbox" class="mr-2 h-4 w-4 text-indigo-600 focus:ring-indigo-500 border-gray-300 rounded">
+                    <span class="text-sm">Review your subscription services</span>
+                  </li>
+                  <li class="flex items-center">
+                    <input type="checkbox" class="mr-2 h-4 w-4 text-indigo-600 focus:ring-indigo-500 border-gray-300 rounded">
+                    <span class="text-sm">Set up automatic transfers to savings</span>
+                  </li>
+                  <li class="flex items-center">
+                    <input type="checkbox" class="mr-2 h-4 w-4 text-indigo-600 focus:ring-indigo-500 border-gray-300 rounded">
+                    <span class="text-sm">Create a meal plan to reduce food costs</span>
+                  </li>
+                  <li class="flex items-center">
+                    <input type="checkbox" class="mr-2 h-4 w-4 text-indigo-600 focus:ring-indigo-500 border-gray-300 rounded" checked>
+                    <span class="text-sm line-through">Update your budget categories</span>
+                  </li>
+                </ul>
+              </div>
+            </div>
+          </div>
+        </div>
+      </main>
+      
+      <!-- Footer -->
+      <footer class="glass fixed bottom-0 w-full py-4 z-10">
+        <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
+          <div class="flex flex-col md:flex-row justify-between items-center">
+            <div class="flex items-center mb-4 md:mb-0">
+              <i class="fas fa-wallet text-indigo-600 mr-2"></i>
+              <span class="font-bold">Smart Finance</span>
+              <span class="text-sm ml-2 text-gray-600 dark:text-gray-400">© 2025 All Rights Reserved</span>
+            </div>
+            
+            <div class="flex space-x-6">
+              <a href="javascript:void(0)" class="text-gray-600 dark:text-gray-400 hover:text-indigo-600 dark:hover:text-indigo-400">
+                <i class="fab fa-facebook-f"></i>
+              </a>
+              <a href="javascript:void(0)" class="text-gray-600 dark:text-gray-400 hover:text-indigo-600 dark:hover:text-indigo-400">
+                <i class="fab fa-twitter"></i>
+              </a>
+              <a href="javascript:void(0)" class="text-gray-600 dark:text-gray-400 hover:text-indigo-600 dark:hover:text-indigo-400">
+                <i class="fab fa-instagram"></i>
+              </a>
+              <a href="javascript:void(0)" class="text-gray-600 dark:text-gray-400 hover:text-indigo-600 dark:hover:text-indigo-400">
+                <i class="fab fa-linkedin-in"></i>
+              </a>
+            </div>
+            
+            <div class="hidden md:flex space-x-4 text-sm">
+              <a href="javascript:void(0)" class="text-gray-600 dark:text-gray-400 hover:text-indigo-600 dark:hover:text-indigo-400">Privacy Policy</a>
+              <a href="javascript:void(0)" class="text-gray-600 dark:text-gray-400 hover:text-indigo-600 dark:hover:text-indigo-400">Terms of Service</a>
+              <a href="javascript:void(0)" class="text-gray-600 dark:text-gray-400 hover:text-indigo-600 dark:hover:text-indigo-400">Contact Us</a>
+            </div>
+          </div>
+        </div>
+      </footer>
+    </div>
+  </div>
+  
+  <script id="app-script">
+    // API Configuration
+    const API_BASE_URL = 'http://localhost:3000/api';
+    
+    function expenseTracker() {
+      return {
+        darkMode: localStorage.getItem('darkMode') === 'true',
+        currentPage: 'dashboard',
+        showLogin: true,
+        isLogin: true,
+        currentUser: null,
+        loginForm: { email: '', password: '', remember: false },
+        registerForm: { name: '', email: '', password: '', confirmPassword: '', phone: '' },
+        loginError: '',
+        loginSuccess: '',
+        transactions: [],
+        transactionForm: { id: null, description: '', amount: '', date: '', category: '', type: 'expense', notes: '' },
+        filters: { dateFrom: '', dateTo: '', type: '', category: '' },
+        // Chatbot state
+        chatMessages: [],
+        chatInput: '',
+        isLoadingChat: false,
+        
+        init() {
+          this.checkAuth();
+          this.loadTransactions();
+          this.initCharts();
+          // Set default date for transaction form
+          const today = new Date().toISOString().split('T')[0];
+          this.transactionForm.date = today;
+          
+          // Watch for page changes to update charts
+          this.$watch('currentPage', () => {
+            setTimeout(() => {
+              this.updateCharts();
+            }, 300);
+          });
+          
+          // Watch for transaction changes to update charts
+          this.$watch('transactions', () => {
+            setTimeout(() => {
+              this.updateCharts();
+            }, 100);
+          });
+        },
+        
+        async checkAuth() {
+          const userId = localStorage.getItem('currentUserId');
+          if (userId) {
+            try {
+              const response = await fetch(`${API_BASE_URL}/auth/user/${userId}`);
+              const data = await response.json();
+              if (data.success && data.user) {
+                this.currentUser = data.user;
+                this.showLogin = false;
+                await this.loadTransactions();
+                this.initChat();
+              }
+            } catch (error) {
+              console.error('Auth check failed:', error);
+              // Fallback to localStorage if backend unavailable
+              const users = JSON.parse(localStorage.getItem('users') || '{}');
+              if (users[userId]) {
+                this.currentUser = users[userId];
+                this.showLogin = false;
+                this.loadTransactions();
+              }
+            }
+          }
+        },
+        
+        initChat() {
+          if (this.chatMessages.length === 0) {
+            this.chatMessages.push({
+              type: 'system',
+              message: "Hello! I'm your AI Finance Assistant. I can help you with budgeting tips, savings strategies, and more."
+            });
+          }
+        },
+        
+        handleFormSubmit() {
+          if (this.isLogin) {
+            this.handleLogin();
+          } else {
+            this.handleRegister();
+          }
+        },
+        
+        async handleLogin() {
+          this.loginError = '';
+          this.loginSuccess = '';
+          
+          // Validate inputs
+          if (!this.loginForm.email || !this.loginForm.password) {
+            this.loginError = 'Please enter both email and password.';
+            return;
+          }
+          
+          // Trim whitespace
+          const email = this.loginForm.email.trim();
+          const password = this.loginForm.password.trim();
+          
+          if (!email || !password) {
+            this.loginError = 'Email and password cannot be empty.';
+            return;
+          }
+          
+          try {
+            const response = await fetch(`${API_BASE_URL}/auth/login`, {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify({ email, password })
+            });
+            
+            const data = await response.json();
+            
+            if (!response.ok) {
+              this.loginError = data.error || 'Login failed. Please try again.';
+              return;
+            }
+            
+            // Login successful
+            this.currentUser = data.user;
+            localStorage.setItem('currentUserId', data.user.id);
+            if (this.loginForm.remember) {
+              localStorage.setItem('rememberedUser', data.user.id);
+            }
+            this.showLogin = false;
+            this.loginForm = { email: '', password: '', remember: false };
+            await this.loadTransactions();
+            this.initChat();
+            
+            this.loginError = '';
+            this.loginSuccess = 'Login successful! Redirecting...';
+            
+            setTimeout(() => {
+              this.loginSuccess = '';
+            }, 2000);
+          } catch (error) {
+            console.error('Login error:', error);
+            this.loginError = 'Cannot connect to server. Please check if the backend is running.';
+          }
+        },
+        
+        async handleRegister() {
+          this.loginError = '';
+          this.loginSuccess = '';
+          
+          // Validate required fields
+          if (!this.registerForm.name || !this.registerForm.name.trim()) {
+            this.loginError = 'Please enter your full name.';
+            return;
+          }
+          
+          if (!this.registerForm.email || !this.registerForm.email.trim()) {
+            this.loginError = 'Please enter your email address.';
+            return;
+          }
+          
+          if (!this.registerForm.password || !this.registerForm.password.trim()) {
+            this.loginError = 'Please enter a password.';
+            return;
+          }
+          
+          if (!this.registerForm.confirmPassword || !this.registerForm.confirmPassword.trim()) {
+            this.loginError = 'Please confirm your password.';
+            return;
+          }
+          
+          // Trim whitespace
+          const name = this.registerForm.name.trim();
+          const email = this.registerForm.email.trim().toLowerCase();
+          const password = this.registerForm.password.trim();
+          const confirmPassword = this.registerForm.confirmPassword.trim();
+          const phone = this.registerForm.phone ? this.registerForm.phone.trim() : '';
+          
+          if (password !== confirmPassword) {
+            this.loginError = 'Passwords do not match.';
+            return;
+          }
+          
+          if (password.length < 6) {
+            this.loginError = 'Password must be at least 6 characters.';
+            return;
+          }
+          
+          try {
+            const response = await fetch(`${API_BASE_URL}/auth/register`, {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify({ name, email, password, phone })
+            });
+            
+            const data = await response.json();
+            
+            if (!response.ok) {
+              this.loginError = data.error || 'Registration failed. Please try again.';
+              return;
+            }
+            
+            // Registration successful
+            this.currentUser = data.user;
+            localStorage.setItem('currentUserId', data.user.id);
+            this.showLogin = false;
+            this.loginSuccess = 'Account created successfully! Redirecting...';
+            this.registerForm = { name: '', email: '', password: '', confirmPassword: '', phone: '' };
+            await this.loadTransactions();
+            this.initChat();
+            
+            setTimeout(() => {
+              this.loginSuccess = '';
+            }, 2000);
+          } catch (error) {
+            console.error('Registration error:', error);
+            this.loginError = 'Cannot connect to server. Please check if the backend is running.';
+          }
+        },
+        
+        handleLogout() {
+          this.currentUser = null;
+          localStorage.removeItem('currentUserId');
+          this.showLogin = true;
+          this.isLogin = true;
+          this.transactions = [];
+        },
+        
+        async handleAddTransaction() {
+          if (!this.transactionForm.description || !this.transactionForm.amount || !this.transactionForm.date || !this.transactionForm.category) {
+            alert('Please fill all required fields');
+            return;
+          }
+          
+          const transaction = {
+            id: this.transactionForm.id || null,
+            userId: this.currentUser.id,
+            description: this.transactionForm.description,
+            amount: parseFloat(this.transactionForm.amount),
+            date: this.transactionForm.date,
+            category: this.transactionForm.category,
+            type: this.transactionForm.category === 'income' ? 'income' : 'expense',
+            notes: this.transactionForm.notes || ''
+          };
+          
+          try {
+            const url = transaction.id 
+              ? `${API_BASE_URL}/transactions/${transaction.id}`
+              : `${API_BASE_URL}/transactions`;
+            
+            const method = transaction.id ? 'PUT' : 'POST';
+            
+            const response = await fetch(url, {
+              method: method,
+              headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify(transaction)
+            });
+            
+            const data = await response.json();
+            
+            if (!response.ok) {
+              alert(data.error || 'Failed to save transaction');
+              return;
+            }
+            
+            // Reload transactions from server
+            await this.loadTransactions();
+            this.resetTransactionForm();
+            
+            // Update charts
+            setTimeout(() => {
+              this.updateCharts();
+            }, 100);
+          } catch (error) {
+            console.error('Transaction save error:', error);
+            alert('Cannot connect to server. Please check if the backend is running.');
+          }
+        },
+        
+        editTransaction(transaction) {
+          this.transactionForm = {
+            id: transaction.id,
+            description: transaction.description,
+            amount: transaction.amount,
+            date: transaction.date,
+            category: transaction.category,
+            type: transaction.type,
+            notes: transaction.notes || ''
+          };
+        },
+        
+        async deleteTransaction(id) {
+          if (!confirm('Are you sure you want to delete this transaction?')) {
+            return;
+          }
+          
+          try {
+            const response = await fetch(`${API_BASE_URL}/transactions/${id}/${this.currentUser.id}`, {
+              method: 'DELETE'
+            });
+            
+            const data = await response.json();
+            
+            if (!response.ok) {
+              alert(data.error || 'Failed to delete transaction');
+              return;
+            }
+            
+            // Reload transactions
+            await this.loadTransactions();
+            
+            // Update charts
+            setTimeout(() => {
+              this.updateCharts();
+            }, 100);
+          } catch (error) {
+            console.error('Transaction delete error:', error);
+            alert('Cannot connect to server. Please check if the backend is running.');
+          }
+        },
+        
+        resetTransactionForm() {
+          const today = new Date().toISOString().split('T')[0];
+          this.transactionForm = { id: null, description: '', amount: '', date: today, category: '', type: 'expense', notes: '' };
+        },
+        
+        async loadTransactions() {
+          if (!this.currentUser) return;
+          
+          try {
+            const response = await fetch(`${API_BASE_URL}/transactions/${this.currentUser.id}`);
+            const data = await response.json();
+            
+            if (data.success) {
+              this.transactions = data.transactions || [];
+            } else {
+              this.transactions = [];
+            }
+            
+            // Update charts when transactions are loaded
+            setTimeout(() => {
+              this.updateCharts();
+            }, 100);
+          } catch (error) {
+            console.error('Load transactions error:', error);
+            // Fallback to localStorage if backend unavailable
+            const allTransactions = JSON.parse(localStorage.getItem('transactions') || '[]');
+            this.transactions = allTransactions.filter(t => t.userId === this.currentUser.id);
+            this.transactions.sort((a, b) => new Date(b.date) - new Date(a.date));
+          }
+        },
+        
+        get filteredTransactions() {
+          let filtered = [...this.transactions];
+          
+          if (this.filters.type) {
+            filtered = filtered.filter(t => t.type === this.filters.type);
+          }
+          
+          if (this.filters.category) {
+            filtered = filtered.filter(t => t.category === this.filters.category);
+          }
+          
+          if (this.filters.dateFrom) {
+            filtered = filtered.filter(t => t.date >= this.filters.dateFrom);
+          }
+          
+          if (this.filters.dateTo) {
+            filtered = filtered.filter(t => t.date <= this.filters.dateTo);
+          }
+          
+          return filtered;
+        },
+        
+        formatDate(dateString) {
+          const date = new Date(dateString);
+          return date.toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' });
+        },
+        
+        formatAmount(amount) {
+          return new Intl.NumberFormat('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 }).format(amount);
+        },
+        
+        getCategoryClass(category) {
+          const classes = {
+            income: 'bg-green-100 text-green-800 dark:bg-green-900 dark:text-green-200',
+            food: 'bg-red-100 text-red-800 dark:bg-red-900 dark:text-red-200',
+            housing: 'bg-blue-100 text-blue-800 dark:bg-blue-900 dark:text-blue-200',
+            transportation: 'bg-green-100 text-green-800 dark:bg-green-900 dark:text-green-200',
+            utilities: 'bg-yellow-100 text-yellow-800 dark:bg-yellow-900 dark:text-yellow-200',
+            entertainment: 'bg-purple-100 text-purple-800 dark:bg-purple-900 dark:text-purple-200',
+            healthcare: 'bg-pink-100 text-pink-800 dark:bg-pink-900 dark:text-pink-200',
+            education: 'bg-indigo-100 text-indigo-800 dark:bg-indigo-900 dark:text-indigo-200',
+            personal: 'bg-gray-100 text-gray-800 dark:bg-gray-900 dark:text-gray-200',
+            other: 'bg-gray-100 text-gray-800 dark:bg-gray-900 dark:text-gray-200'
+          };
+          return classes[category] || classes.other;
+        },
+        
+        exportToExcel() {
+          if (this.filteredTransactions.length === 0) {
+            alert('No transactions to export');
+            return;
+          }
+          
+          // Prepare data for Excel
+          const data = [
+            ['Date', 'Description', 'Category', 'Type', 'Amount (₹)', 'Notes']
+          ];
+          
+          this.filteredTransactions.forEach(t => {
+            data.push([
+              this.formatDate(t.date),
+              t.description,
+              t.category,
+              t.type === 'income' ? 'Income' : 'Expense',
+              t.amount.toFixed(2),
+              t.notes || ''
+            ]);
+          });
+          
+          // Create worksheet
+          const ws = XLSX.utils.aoa_to_sheet(data);
+          
+          // Set column widths
+          ws['!cols'] = [
+            { wch: 15 }, // Date
+            { wch: 30 }, // Description
+            { wch: 15 }, // Category
+            { wch: 10 }, // Type
+            { wch: 12 }, // Amount
+            { wch: 30 }  // Notes
+          ];
+          
+          // Create workbook
+          const wb = XLSX.utils.book_new();
+          XLSX.utils.book_append_sheet(wb, ws, 'Expenses');
+          
+          // Generate filename with user name and date
+          const date = new Date().toISOString().split('T')[0];
+          const filename = `${this.currentUser.name}_Expenses_${date}.xlsx`;
+          
+          // Download
+          XLSX.writeFile(wb, filename);
+        },
+        
+        initCharts() {
+          // Wait for Alpine.js to be ready
+          setTimeout(() => {
+            this.updateCharts();
+          }, 800);
+        },
+        
+        updateCharts() {
+          // Calculate expense data by category
+          const expenseData = {};
+          this.transactions.forEach(t => {
+            if (t.type === 'expense') {
+              expenseData[t.category] = (expenseData[t.category] || 0) + t.amount;
+            }
+          });
+          
+          const categories = Object.keys(expenseData);
+          const amounts = Object.values(expenseData);
+          
+          // Update pie chart
+          if (document.getElementById('pieChart') && window.pieChart) {
+            if (categories.length > 0) {
+              window.pieChart.data.labels = categories;
+              window.pieChart.data.datasets[0].data = amounts;
+            } else {
+              window.pieChart.data.labels = ['No expenses'];
+              window.pieChart.data.datasets[0].data = [1];
+            }
+            window.pieChart.update();
+          }
+          
+          // Update bar chart with monthly trends
+          if (document.getElementById('barChart') && window.barChart) {
+            const monthlyData = this.getMonthlyTrends();
+            window.barChart.data.labels = monthlyData.labels;
+            window.barChart.data.datasets[0].data = monthlyData.income;
+            window.barChart.data.datasets[1].data = monthlyData.expenses;
+            window.barChart.data.datasets[2].data = monthlyData.savings;
+            window.barChart.update();
+          }
+          
+          // Update report chart
+          if (document.getElementById('reportChart') && window.reportChart) {
+            if (categories.length > 0) {
+              window.reportChart.data.labels = categories;
+              window.reportChart.data.datasets[0].data = amounts;
+            } else {
+              window.reportChart.data.labels = ['No expenses'];
+              window.reportChart.data.datasets[0].data = [1];
+            }
+            window.reportChart.update();
+          }
+        },
+        
+        getMonthlyTrends() {
+          const now = new Date();
+          const months = [];
+          const incomeData = [];
+          const expenseData = [];
+          const savingsData = [];
+          
+          // Get last 6 months
+          for (let i = 5; i >= 0; i--) {
+            const date = new Date(now.getFullYear(), now.getMonth() - i, 1);
+            const monthName = date.toLocaleDateString('en-US', { month: 'short' });
+            months.push(monthName);
+            
+            const monthStart = new Date(date.getFullYear(), date.getMonth(), 1);
+            const monthEnd = new Date(date.getFullYear(), date.getMonth() + 1, 0);
+            
+            let income = 0;
+            let expenses = 0;
+            
+            this.transactions.forEach(t => {
+              const tDate = new Date(t.date);
+              if (tDate >= monthStart && tDate <= monthEnd) {
+                if (t.type === 'income') {
+                  income += t.amount;
+                } else {
+                  expenses += t.amount;
+                }
+              }
+            });
+            
+            incomeData.push(income);
+            expenseData.push(expenses);
+            savingsData.push(income - expenses);
+          }
+          
+          return {
+            labels: months,
+            income: incomeData,
+            expenses: expenseData,
+            savings: savingsData
+          };
+        },
+        
+        get totalIncome() {
+          return this.transactions
+            .filter(t => t.type === 'income')
+            .reduce((sum, t) => sum + t.amount, 0);
+        },
+        
+        get totalExpenses() {
+          return this.transactions
+            .filter(t => t.type === 'expense')
+            .reduce((sum, t) => sum + t.amount, 0);
+        },
+        
+        get savings() {
+          return this.totalIncome - this.totalExpenses;
+        },
+        
+        getExpensesByCategory() {
+          const expenseData = {};
+          this.transactions.forEach(t => {
+            if (t.type === 'expense') {
+              expenseData[t.category] = (expenseData[t.category] || 0) + t.amount;
+            }
+          });
+          return expenseData;
+        },
+        
+        getCategoryIcon(category) {
+          const icons = {
+            food: 'fas fa-utensils text-red-500',
+            housing: 'fas fa-home text-blue-500',
+            transportation: 'fas fa-car text-green-500',
+            utilities: 'fas fa-plug text-yellow-500',
+            entertainment: 'fas fa-film text-purple-500',
+            healthcare: 'fas fa-heartbeat text-red-500',
+            education: 'fas fa-graduation-cap text-indigo-500',
+            personal: 'fas fa-user text-gray-500',
+            income: 'fas fa-money-bill-wave text-green-500',
+            other: 'fas fa-ellipsis-h text-gray-500'
+          };
+          return icons[category] || icons.other;
+        },
+        
+        getBudgetInsights() {
+          const insights = [];
+          const expenseData = this.getExpensesByCategory();
+          const sorted = Object.entries(expenseData).sort((a, b) => b[1] - a[1]);
+          
+          if (sorted.length > 0) {
+            insights.push(`Your top spending category is ${sorted[0][0]} with ₹${this.formatAmount(sorted[0][1])}`);
+          }
+          
+          if (this.totalExpenses > this.totalIncome) {
+            insights.push('⚠️ You are spending more than you earn. Consider reducing expenses.');
+          } else if (this.savings > 0) {
+            insights.push(`✅ Great! You're saving ₹${this.formatAmount(this.savings)} this month.`);
+          }
+          
+          return insights;
+        },
+        
+        async sendChatMessage() {
+          if (!this.chatInput.trim() || !this.currentUser || this.isLoadingChat) {
+            return;
+          }
+          
+          const userMessage = this.chatInput.trim();
+          this.chatInput = '';
+          
+          // Add user message to chat
+          this.chatMessages.push({
+            type: 'user',
+            message: userMessage
+          });
+          
+          // Scroll to bottom
+          this.$nextTick(() => {
+            const container = this.$refs.chatContainer;
+            if (container) {
+              container.scrollTop = container.scrollHeight;
+            }
+          });
+          
+          this.isLoadingChat = true;
+          
+          try {
+            const response = await fetch(`${API_BASE_URL}/chat`, {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify({
+                message: userMessage,
+                userId: this.currentUser.id
+              })
+            });
+            
+            const data = await response.json();
+            
+            if (data.success) {
+              // Add AI response to chat
+              this.chatMessages.push({
+                type: 'system',
+                message: data.response
+              });
+            } else {
+              this.chatMessages.push({
+                type: 'system',
+                message: 'Sorry, I encountered an error. Please try again later.'
+              });
+            }
+          } catch (error) {
+            console.error('Chat error:', error);
+            this.chatMessages.push({
+              type: 'system',
+              message: 'Cannot connect to server. Please make sure the backend is running.'
+            });
+          } finally {
+            this.isLoadingChat = false;
+            
+            // Scroll to bottom
+            this.$nextTick(() => {
+              const container = this.$refs.chatContainer;
+              if (container) {
+                container.scrollTop = container.scrollHeight;
+              }
+            });
+          }
+        }
+      };
+    }
+    
+    // Initialize charts after DOM is ready
+    document.addEventListener('DOMContentLoaded', function() {
+      const initCharts = () => {
+        // Initialize Pie Chart
+        if (document.getElementById('pieChart')) {
+          const pieCtx = document.getElementById('pieChart').getContext('2d');
+          window.pieChart = new Chart(pieCtx, {
+            type: 'pie',
+            data: {
+              labels: [],
+              datasets: [{
+                data: [],
+                backgroundColor: [
+                  'rgba(54, 162, 235, 0.7)',
+                  'rgba(255, 99, 132, 0.7)',
+                  'rgba(75, 192, 192, 0.7)',
+                  'rgba(255, 206, 86, 0.7)',
+                  'rgba(153, 102, 255, 0.7)',
+                  'rgba(255, 159, 64, 0.7)',
+                  'rgba(199, 199, 199, 0.7)'
+                ],
+                borderColor: [
+                  'rgba(54, 162, 235, 1)',
+                  'rgba(255, 99, 132, 1)',
+                  'rgba(75, 192, 192, 1)',
+                  'rgba(255, 206, 86, 1)',
+                  'rgba(153, 102, 255, 1)',
+                  'rgba(255, 159, 64, 1)',
+                  'rgba(199, 199, 199, 1)'
+                ],
+                borderWidth: 1
+              }]
+            },
+            options: {
+              responsive: true,
+              maintainAspectRatio: false,
+              plugins: {
+                legend: { position: 'right' }
+              }
+            }
+          });
+        }
+        
+        // Initialize Bar Chart
+        if (document.getElementById('barChart')) {
+          const barCtx = document.getElementById('barChart').getContext('2d');
+          window.barChart = new Chart(barCtx, {
+            type: 'bar',
+            data: {
+              labels: [],
+              datasets: [
+                {
+                  label: 'Income',
+                  data: [],
+                  backgroundColor: 'rgba(75, 192, 192, 0.7)',
+                  borderColor: 'rgba(75, 192, 192, 1)',
+                  borderWidth: 1
+                },
+                {
+                  label: 'Expenses',
+                  data: [],
+                  backgroundColor: 'rgba(255, 99, 132, 0.7)',
+                  borderColor: 'rgba(255, 99, 132, 1)',
+                  borderWidth: 1
+                },
+                {
+                  label: 'Savings',
+                  data: [],
+                  backgroundColor: 'rgba(54, 162, 235, 0.7)',
+                  borderColor: 'rgba(54, 162, 235, 1)',
+                  borderWidth: 1
+                }
+              ]
+            },
+            options: {
+              responsive: true,
+              maintainAspectRatio: false,
+              scales: {
+                y: {
+                  beginAtZero: true,
+                  ticks: {
+                    callback: function(value) {
+                      return '₹' + value;
+                    }
+                  }
+                }
+              },
+              plugins: {
+                legend: { position: 'top' }
+              }
+            }
+          });
+        }
+        
+        // Initialize Report Chart
+        if (document.getElementById('reportChart')) {
+          const reportCtx = document.getElementById('reportChart').getContext('2d');
+          window.reportChart = new Chart(reportCtx, {
+            type: 'doughnut',
+            data: {
+              labels: [],
+              datasets: [{
+                data: [],
+                backgroundColor: [
+                  'rgba(54, 162, 235, 0.7)',
+                  'rgba(255, 99, 132, 0.7)',
+                  'rgba(75, 192, 192, 0.7)',
+                  'rgba(255, 206, 86, 0.7)',
+                  'rgba(153, 102, 255, 0.7)',
+                  'rgba(255, 159, 64, 0.7)'
+                ],
+                borderWidth: 1
+              }]
+            },
+            options: {
+              responsive: true,
+              maintainAspectRatio: false,
+              plugins: {
+                legend: { position: 'right' }
+              }
+            }
+          });
+        }
+      };
+      
+      setTimeout(initCharts, 500);
+    });
+  </script>
+</body>
+</html>
